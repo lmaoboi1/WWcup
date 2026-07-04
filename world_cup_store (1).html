@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>World Cup Cinematic Store</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts for Cinematic Look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <style>
+        /* Cinematic Theme & Custom Utilities */
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #051008;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        h1, h2, .title-font {
+            font-family: 'Oswald', sans-serif;
+            text-transform: uppercase;
+        }
+
+        /* Glassmorphism Cards */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            transition: all 0.3s ease;
+        }
+        
+        .glass-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(255, 215, 0, 0.5); /* Gold hover */
+            box-shadow: 0 10px 40px 0 rgba(255, 215, 0, 0.2);
+        }
+
+        /* Cinematic Background */
+        .bg-stadium {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background-image: url('https://images.unsplash.com/photo-1518605368461-1ee7c532066d?q=80&w=2000&auto=format&fit=crop');
+            background-size: cover;
+            background-position: center;
+            z-index: -2;
+        }
+        .bg-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle at center, rgba(0,25,10,0.6) 0%, rgba(0,10,5,0.95) 100%);
+            z-index: -1;
+        }
+
+        /* Gold Gradient Text */
+        .text-gold {
+            background: linear-gradient(to right, #BF953F, #FCF6BA, #B38728, #FBF5B7, #AA771C);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #BF953F, #AA771C);
+            transition: all 0.3s ease;
+        }
+        .btn-gold:hover {
+            background: linear-gradient(135deg, #FCF6BA, #BF953F);
+            transform: scale(1.05);
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+        }
+
+        /* --- ANIMATIONS --- */
+        
+        /* 1. Item falling into the box */
+        .anim-fall {
+            animation: dropIntoBox 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        @keyframes dropIntoBox {
+            0% { transform: translateY(-30vh) scale(1.2); opacity: 0; }
+            15% { opacity: 1; transform: translateY(-15vh) scale(1); }
+            75% { transform: translateY(0px) scale(0.6); opacity: 1; }
+            100% { transform: translateY(30px) scale(0); opacity: 0; } /* Shrinks to 0 deep inside */
+        }
+
+        /* NEW: Box closing bounce */
+        .anim-bounce {
+            animation: boxBounce 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes boxBounce {
+            0% { transform: scale(0.85); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        /* 2. Box fading out smoothly */
+        .anim-fade-out {
+            animation: fadeOut 1s ease-in-out forwards;
+        }
+        @keyframes fadeOut {
+            0% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(0.8); }
+        }
+
+        /* 3. Truck driving across */
+        .anim-drive {
+            animation: driveAcross 3.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        @keyframes driveAcross {
+            0% { transform: translateX(-150vw) scale(1.5); }
+            100% { transform: translateX(150vw) scale(1.5); }
+        }
+
+        /* 4. Timer Fade in */
+        .anim-fade-in {
+            animation: fadeIn 1s ease-in-out forwards;
+        }
+        @keyframes fadeIn {
+            0% { opacity: 0; transform: scale(0.9); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        /* Hide scrollbar for the grid but keep functionality */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #051008; }
+        ::-webkit-scrollbar-thumb { background: #BF953F; border-radius: 4px; }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- Ambient Background -->
+    <div class="bg-stadium"></div>
+    <div class="bg-overlay"></div>
+
+    <!-- Header -->
+    <header id="store-header" class="w-full py-6 md:py-8 text-center relative z-10 px-4">
+        <h1 class="text-4xl sm:text-5xl md:text-7xl font-black tracking-widest text-gold drop-shadow-2xl mb-2">UNITED 2026</h1>
+        <p class="text-gray-300 tracking-widest text-xs sm:text-sm md:text-base">CLAIM YOUR EXCLUSIVE WORLD CUP GEAR</p>
+    </header>
+
+    <!-- Main Content: Store Grid -->
+    <main id="store-main" class="container mx-auto px-2 sm:px-4 pb-12 flex-grow relative z-10 max-w-6xl">
+        <!-- Responsive Grid -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-8">
+            
+            <!-- Item 1: Ball -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/FIFAEQ013900-1_f5b4545d-eece-4b5c-9337-087eb9458a15.jpg?v=1779210723&width=533" alt="Argentina Home Club Ball" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Argentina Home Club Ball</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Gear</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/FIFAEQ013900-1_f5b4545d-eece-4b5c-9337-087eb9458a15.jpg?v=1779210723&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 2: Apparel -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/FIFAMT0654_1.jpg?v=1781014589&width=533" alt="World Cup Bracket Tee" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">World Cup Bracket Tee</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Apparel</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/FIFAMT0654_1.jpg?v=1781014589&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 3: Ticket -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533" alt="Dallas Host City Ticket" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Dallas Host City Ticket</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Replica Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 4: Ball -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/FIFAEQ014400-1.jpg?v=1779356471&width=533" alt="Trionda Mexico Home Club Ball" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Mexico Home Club Ball</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Gear</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/FIFAEQ014400-1.jpg?v=1779356471&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 5: Apparel -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/image_8b6f5358-fe86-4ed5-96dc-051e62e3e943.png?v=1774372373&width=533" alt="Spain Home Jersey" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Spain 2026 Home Jersey</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Apparel</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/image_8b6f5358-fe86-4ed5-96dc-051e62e3e943.png?v=1774372373&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 6: Ticket -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533" alt="Miami Host City Ticket" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Miami Host City Ticket</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Replica Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 7: Ball -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/1_a600f08c-cbce-436e-b97a-07d2687f48e4.png?v=1779794655&width=533" alt="Mexico Size 1 Mini Ball" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Mexico Size 1 Mini Ball</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Gear</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/1_a600f08c-cbce-436e-b97a-07d2687f48e4.png?v=1779794655&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 8: Apparel -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/image_ab8f6ea2-c16a-4882-822e-aa52e9506054.png?v=1774372572&width=533" alt="Argentina Home Jersey" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Argentina 2026 Home Jersey</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Apparel</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/image_ab8f6ea2-c16a-4882-822e-aa52e9506054.png?v=1774372572&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 9: Ticket -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533" alt="Los Angeles Host City Ticket" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Los Angeles Host City Ticket</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Replica Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 10: Trophy -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/image_8008098c-fcf0-4371-9ba1-4eee388c212e.jpg?v=1778779104&width=533" alt="1986 Replica Trophy" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">45mm 1986 Replica Trophy</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Exclusive Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/image_8008098c-fcf0-4371-9ba1-4eee388c212e.jpg?v=1778779104&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 11: Apparel -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/image_a3349a4a-60cd-4668-abf2-e96a85a1da44.jpg?v=1774373156&width=533" alt="We Are 26 Navy Hoodie" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">'We Are 26' Navy Hoodie</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Apparel</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/image_a3349a4a-60cd-4668-abf2-e96a85a1da44.jpg?v=1774373156&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 12: Ticket -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533" alt="Seattle Host City Ticket" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Seattle Host City Ticket</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Replica Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 13: Ball -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/1_e5e64028-0023-4fd9-a508-63d0d35463a5.png?v=1779372504&width=533" alt="Portugal Size 1 Mini Ball" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Portugal Size 1 Mini Ball</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Gear</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/1_e5e64028-0023-4fd9-a508-63d0d35463a5.png?v=1779372504&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 14: Apparel -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/FIFAMT0444_2.jpg?v=1774373662&width=533" alt="Atlanta Poster T-Shirt" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Atlanta Poster White Tee</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Apparel</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/FIFAMT0444_2.jpg?v=1774373662&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 15: Ticket -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533" alt="Boston Host City Ticket" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Boston Host City Ticket</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Replica Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 16: Trophy -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/image_ce75b181-c89f-4333-b9f7-c3522e75dd02.jpg?v=1778779100&width=533" alt="2002 Replica Trophy" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">45mm 2002 Replica Trophy</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Exclusive Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/image_ce75b181-c89f-4333-b9f7-c3522e75dd02.jpg?v=1778779100&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 17: Suitcase -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Spain-2.jpg?v=1782927424&width=533" alt="Spain 20 Suitcase" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Spain 20" Suitcase</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Gear</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Spain-2.jpg?v=1782927424&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 18: Ticket -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533" alt="Mexico City Host City Ticket" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Mexico City Host City Ticket</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Replica Collectible</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Button_1_b88df70c-f91c-460f-b47e-4f439c69ac75.png?v=1781194582&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 19: Suitcase -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/Japan-2.jpg?v=1782926698&width=533" alt="Japan 20 Suitcase" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Japan 20" Suitcase</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">Official FIFA 2026™ Gear</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/Japan-2.jpg?v=1782926698&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+            <!-- Item 20: Misc -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col items-center text-center">
+                <div class="relative w-full aspect-square mb-4 overflow-hidden rounded-xl bg-white/10 flex items-center justify-center p-2">
+                    <img src="https://store.fifa.com/cdn/shop/files/image_217bb8c0-803c-4772-9c18-18f1e677f831.jpg?v=1780325535&width=533" alt="Tournament Poster" class="w-full h-full object-contain mix-blend-screen drop-shadow-xl">
+                </div>
+                <h2 class="text-sm md:text-lg font-bold mb-1">Official Tournament Poster</h2>
+                <p class="text-xs md:text-sm text-gray-400 mb-4 flex-grow">FIFA World Cup 2026™</p>
+                <button onclick="openForm('https://store.fifa.com/cdn/shop/files/image_217bb8c0-803c-4772-9c18-18f1e677f831.jpg?v=1780325535&width=533')" class="btn-gold title-font text-white w-full py-3 rounded-lg font-bold tracking-wider text-sm md:text-base">
+                    CLAIM NOW
+                </button>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- FORM MODAL (Step 1) -->
+    <div id="form-modal" class="hidden fixed inset-0 z-50 modal-overlay flex items-center justify-center opacity-0 transition-opacity duration-300 px-4">
+        <div class="glass-card rounded-2xl w-full max-w-lg p-5 md:p-8 relative transform scale-95 transition-transform duration-300 max-h-[95vh] overflow-y-auto" id="form-content">
+            
+            <button onclick="closeForm()" class="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <h2 class="text-2xl md:text-3xl text-gold mb-4 md:mb-6 text-center mt-2 md:mt-0">SHIPPING DETAILS</h2>
+            
+            <div class="space-y-4 md:space-y-5">
+                <div>
+                    <label class="block text-xs md:text-sm text-gray-300 mb-1 title-font tracking-wide">Full Name</label>
+                    <input type="text" id="user-name" placeholder="Lionel Messi" class="w-full bg-black/50 border border-gray-600 rounded-lg px-3 py-2 md:px-4 md:py-3 text-sm md:text-base text-white focus:outline-none focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 transition-all">
+                </div>
+
+                <div>
+                    <label class="block text-xs md:text-sm text-gray-300 mb-1 title-font tracking-wide">Select Drop Location</label>
+                    <p class="text-[10px] md:text-xs text-gray-400 mb-2">Tap anywhere on the map to set your delivery pin.</p>
+                    <div id="map" class="border border-gray-600 shadow-inner h-[180px] sm:h-[250px] w-full rounded-lg"></div>
+                </div>
+
+                <div id="error-msg" class="text-red-400 text-xs md:text-sm hidden text-center">Please enter your name and select a location.</div>
+
+                <button onclick="confirmClaim()" class="btn-gold title-font text-white w-full py-3 md:py-4 rounded-lg font-bold tracking-widest text-base md:text-lg mt-2 md:mt-4">
+                    CONFIRM DISPATCH
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ANIMATION PAGE (Step 2) -->
+    <div id="anim-page" class="hidden fixed inset-0 z-[60] bg-[#051008] flex flex-col items-center justify-center overflow-hidden">
+        
+        <!-- Add background elements for the separate page feel -->
+        <div class="bg-stadium opacity-50"></div>
+        <div class="bg-overlay"></div>
+
+        <!-- Box & Item Area -->
+        <div id="box-container" class="relative w-[80vw] h-[80vw] max-w-[24rem] max-h-[24rem] flex items-center justify-center hidden">
+            <!-- The Item being claimed -->
+            <img id="claimed-item" src="" class="absolute z-30 w-1/2 h-1/2 object-cover rounded-full shadow-2xl hidden">
+            
+            <!-- Opened Box -->
+            <img id="box-open" src="https://i.ibb.co/cqmwgwz/Gemini-Generated-Image-irstm4irstm4irst-Photoroom.png" alt="Opened Box" class="absolute z-20 w-5/6 h-5/6 object-contain hidden drop-shadow-[0_0_30px_rgba(255,215,0,0.3)]">
+            
+            <!-- Closed Box -->
+            <img id="box-closed" src="https://i.ibb.co/QFvz6GNB/Gemini-Generated-Image-xsq4opxsq4opxsq4-Photoroom.png" alt="Closed Box" class="absolute z-20 w-5/6 h-5/6 object-contain hidden drop-shadow-[0_0_30px_rgba(255,215,0,0.5)]">
+        </div>
+
+        <!-- Truck Area -->
+        <img id="delivery-truck" src="https://i.ibb.co/M5NVYfkg/Gemini-Generated-Image-h3pyqgh3pyqgh3py-1-Photoroom.png" alt="Delivery Truck" class="absolute z-30 w-48 md:w-64 h-auto object-contain hidden" style="bottom: 30%;">
+
+        <!-- Final Timer Area -->
+        <div id="timer-container" class="hidden flex-col items-center text-center z-40 relative px-4 w-full">
+            <h2 class="text-xl sm:text-2xl md:text-4xl text-gold mb-2 drop-shadow-lg">SECURED. IN TRANSIT.</h2>
+            <p id="greeting-name" class="text-gray-300 text-sm sm:text-lg mb-6 md:mb-8 uppercase tracking-widest break-words w-full"></p>
+            
+            <div class="glass-card px-4 sm:px-8 py-4 sm:py-6 rounded-2xl border-yellow-500/30 w-full max-w-sm mx-auto">
+                <p class="text-xs sm:text-sm text-gray-400 title-font tracking-widest mb-1 sm:mb-2">ESTIMATED ARRIVAL</p>
+                <div id="countdown" class="text-4xl sm:text-6xl md:text-8xl font-mono font-black text-white drop-shadow-[0_0_15px_rgba(255,255,255,0.5)]">
+                    24:00:00
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- State Variables ---
+        let selectedItemSrc = '';
+        let map;
+        let userMarker;
+        let countdownInterval;
+
+        // --- DOM Elements ---
+        const storeHeader = document.getElementById('store-header');
+        const storeMain = document.getElementById('store-main');
+        const formModal = document.getElementById('form-modal');
+        const formContent = document.getElementById('form-content');
+        const animPage = document.getElementById('anim-page');
+        const nameInput = document.getElementById('user-name');
+        const errorMsg = document.getElementById('error-msg');
+
+        // Animation Elements
+        const boxContainer = document.getElementById('box-container');
+        const claimedItemImg = document.getElementById('claimed-item');
+        const boxOpenImg = document.getElementById('box-open');
+        const boxClosedImg = document.getElementById('box-closed');
+        const truckImg = document.getElementById('delivery-truck');
+        const timerContainer = document.getElementById('timer-container');
+        const countdownEl = document.getElementById('countdown');
+        const greetingName = document.getElementById('greeting-name');
+
+        // --- Functions ---
+
+        // 1. Open Form & Init Map
+        function openForm(itemSrc) {
+            selectedItemSrc = itemSrc;
+            
+            // Show modal with fade in
+            formModal.classList.remove('hidden');
+            // Small delay to allow display:block to apply before transition
+            setTimeout(() => {
+                formModal.classList.remove('opacity-0');
+                formContent.classList.remove('scale-95');
+                formContent.classList.add('scale-100');
+            }, 10);
+
+            // Initialize Map
+            if (!map) {
+                // Default center (North America for 2026)
+                map = L.map('map').setView([39.8283, -98.5795], 3);
+                
+                // Dark theme map tiles for cinematic feel
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+                }).addTo(map);
+
+                // Handle click to place marker
+                map.on('click', function(e) {
+                    if (userMarker) {
+                        userMarker.setLatLng(e.latlng);
+                    } else {
+                        // Create a gold colored marker if possible, or standard
+                        userMarker = L.marker(e.latlng).addTo(map);
+                    }
+                    errorMsg.classList.add('hidden'); // Hide error if user interacts
+                });
+            }
+            
+            // CRITICAL: Leaflet needs to recalculate size when shown inside a modal
+            setTimeout(() => {
+                map.invalidateSize();
+            }, 300);
+        }
+
+        // 2. Close Form
+        function closeForm() {
+            formModal.classList.add('opacity-0');
+            formContent.classList.remove('scale-100');
+            formContent.classList.add('scale-95');
+            
+            setTimeout(() => {
+                formModal.classList.add('hidden');
+            }, 300); // match transition duration
+        }
+
+        // 3. Confirm Details and Start Animation
+        function confirmClaim() {
+            const name = nameInput.value.trim();
+            
+            // Validation
+            if (!name || !userMarker) {
+                errorMsg.classList.remove('hidden');
+                return;
+            }
+
+            // Hide Form & Store, Show Animation Page
+            closeForm();
+            storeHeader.classList.add('hidden');
+            storeMain.classList.add('hidden');
+            
+            animPage.classList.remove('hidden');
+            greetingName.innerText = `PREPARING ORDER FOR ${name}`;
+
+            // Prepare Animation State
+            claimedItemImg.src = selectedItemSrc;
+            
+            // Start Choreography
+            startCinematicSequence();
+        }
+
+        // 4. Animation Sequence Logic
+        function startCinematicSequence() {
+            // Sequence Timeline
+            
+            // T=0: Show Box Container and Open Box
+            boxContainer.classList.remove('hidden');
+            boxOpenImg.classList.remove('hidden');
+            
+            // T=200ms: Item falls into the box
+            setTimeout(() => {
+                claimedItemImg.classList.remove('hidden');
+                claimedItemImg.classList.add('anim-fall');
+            }, 200);
+
+            // T=1400ms (when fall ends): Swap to closed box
+            setTimeout(() => {
+                boxOpenImg.classList.add('hidden');
+                claimedItemImg.classList.add('hidden'); // Hide fallen item
+                boxClosedImg.classList.remove('hidden'); // Snap shut
+                boxClosedImg.classList.add('anim-bounce'); // Add bounce effect
+            }, 1400);
+
+            // T=2500ms: Fade out the closed box smoothly
+            setTimeout(() => {
+                boxContainer.classList.add('anim-fade-out');
+            }, 2500);
+
+            // T=3500ms: Box is gone. Start truck drive.
+            setTimeout(() => {
+                boxContainer.classList.add('hidden'); // Cleanup
+                truckImg.classList.remove('hidden');
+                truckImg.classList.add('anim-drive');
+            }, 3500);
+
+            // T=7000ms (after 3.5s drive): Truck gone, show timer
+            setTimeout(() => {
+                truckImg.classList.add('hidden');
+                timerContainer.classList.remove('hidden');
+                timerContainer.classList.add('anim-fade-in');
+                startCountdown();
+            }, 7000);
+        }
+
+        // 5. Timer Logic
+        function startCountdown() {
+            // 24 hours in seconds
+            let time = 24 * 60 * 60; 
+            
+            // Clear existing interval just in case
+            if(countdownInterval) clearInterval(countdownInterval);
+
+            // Update immediately
+            updateDisplay(time);
+
+            countdownInterval = setInterval(() => {
+                time--;
+                if (time < 0) {
+                    clearInterval(countdownInterval);
+                    countdownEl.innerText = "00:00:00";
+                    return;
+                }
+                updateDisplay(time);
+            }, 1000);
+        }
+
+        function updateDisplay(totalSeconds) {
+            const h = Math.floor(totalSeconds / 3600);
+            const m = Math.floor((totalSeconds % 3600) / 60);
+            const s = totalSeconds % 60;
+            
+            // Format with leading zeros
+            const hStr = h.toString().padStart(2, '0');
+            const mStr = m.toString().padStart(2, '0');
+            const sStr = s.toString().padStart(2, '0');
+            
+            countdownEl.innerText = `${hStr}:${mStr}:${sStr}`;
+        }
+
+    </script>
+</body>
+</html>
